@@ -85,6 +85,16 @@ try {
   check('hint button disables after use', await desktop.locator('#hint').isDisabled());
   await desktop.locator('#new-round').click();
   check('new round button deals fresh state', await desktop.locator('#hint').isEnabled());
+  await desktop.locator('#daily-round').click();
+  check('daily challenge displays its UTC+8 date', await desktop.locator('.eyebrow').textContent().then(t => t.includes('每日题') && /\d{4}-\d{2}-\d{2}/u.test(t)));
+  const fixedDaily = await desktop.locator('.num-card').evaluateAll(cards => cards.map(card => card.textContent?.trim()).join(','));
+  await desktop.locator('#daily-round').click();
+  check('restarting daily challenge keeps the same four numbers', await desktop.locator('.num-card').evaluateAll((cards, expected) => cards.map(card => card.textContent?.trim()).join(',') === expected, fixedDaily));
+  await desktop.locator('#new-round').click();
+  for (let round = 0; round < 10; round += 1) await desktop.locator('#new-round').click();
+  await desktop.locator('#expr').focus();
+  await desktop.keyboard.press('1');
+  check('ten consecutive round changes leave only one keyboard listener', await desktop.locator('#expr').inputValue().then(value => value.length === 1));
   await desktop.screenshot({ path: `${out}/desktop-1440.png`, fullPage: true });
   const mobile = await setup({ width: 390, height: 844 }, { isMobile: true, hasTouch: true });
   check('mobile 390 has no horizontal overflow', await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

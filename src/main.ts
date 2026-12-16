@@ -9,6 +9,7 @@ import {
   type SaveData,
 } from './game';
 import { defaultSave, safeLoad, safePersist } from './storage';
+import { dailyPuzzle, utc8Date } from './daily';
 import {
   bearIcon,
   calcIcon,
@@ -37,9 +38,12 @@ interface GameState {
   messageKind: 'info' | 'error' | 'success';
   hintUsed: boolean;
   roundSolved: boolean;
+  dailyDate: string | null;
 }
 
 let state: GameState;
+let keyboardBound = false;
+let nextRoundTimer: number | undefined;
 
 function loadSave(): SaveData {
   try {
@@ -73,8 +77,11 @@ function startTimer(): void {
   }, 1_000);
 }
 
-function newRound(): void {
-  state.numbers = generatePuzzle();
+function newRound(daily = false): void {
+  window.clearTimeout(nextRoundTimer);
+  const now = new Date();
+  state.dailyDate = daily ? utc8Date(now) : null;
+  state.numbers = daily ? dailyPuzzle(now) : generatePuzzle();
   state.roundStart = Date.now();
   state.elapsedMs = 0;
   state.hintUsed = false;
@@ -120,7 +127,7 @@ function render(): void {
     </header>
     <main class="layout">
       <section class="play" aria-labelledby="play-heading">
-        <p class="eyebrow"><span aria-hidden="true">${calcIcon}</span> 四个数字各用一次，加减乘除凑 24</p>
+        <p class="eyebrow"><span aria-hidden="true">${calcIcon}</span> ${state.dailyDate ? `每日题 · ${state.dailyDate}（UTC+8）` : '四个数字各用一次，加减乘除凑 24'}</p>
         <h1 id="play-heading">这一手，怎么算？</h1>
         <div class="numbers" role="group" aria-label="本题数字">${numberCards()}</div>
         ${statsMarkup()}
@@ -140,6 +147,7 @@ function render(): void {
         <div class="actions">
           <button type="button" class="tool" id="hint" ${state.hintUsed ? 'disabled' : ''}><span aria-hidden="true">${hintIcon}</span>提示</button>
           <button type="button" class="tool" id="new-round"><span aria-hidden="true">${shuffleIcon}</span>换一题</button>
+          <button type="button" class="tool" id="daily-round"><span aria-hidden="true">${clockIcon}</span>每日题</button>
         </div>
       </section>
       <aside class="side">
@@ -157,6 +165,7 @@ function render(): void {
             <li>允许 + - × ÷ 和括号</li>
             <li>点击数字卡片或按 1-4 快速填入</li>
             <li>提示会给出一种解法，但本题不计入连对</li>
+            <li>每日题按 UTC+8 更新，同日题目相同，不计练习连对和最快纪录</li>
             <li>答错会中断连对，重开后继续挑战</li>
           </ul>
           <p class="kbd-note"><span aria-hidden="true">${keyboardIcon}</span> 全键盘可玩</p>
@@ -217,7 +226,7 @@ function verify(): void {
   }
   state.roundSolved = true;
   stopTimer();
-  const counted = !state.hintUsed;
+  const counted = !state.hintUsed && state.dailyDate === null;
   if (counted) {
     state.streak += 1;
     state.solvedCount += 1;
@@ -228,11 +237,11 @@ function verify(): void {
   setMessage(
     counted
       ? `答对了！用时 ${formatDuration(state.elapsedMs)}，连对 ${state.streak}。`
-      : '答对了！这题用过提示，不计入连对。',
+      : state.dailyDate ? '每日题答对了！不计练习纪录，可继续随机练习。' : '答对了！这题用过提示，不计入连对。',
     'success',
   );
   input.disabled = true;
-  window.setTimeout(() => {
+  nextRoundTimer = window.setTimeout(() => {
     input.disabled = false;
     newRound();
   }, 1_400);
@@ -287,13 +296,21 @@ function bindEvents(): void {
     newRound();
     setMessage('已换一题，连对清零。', 'info');
   });
-  document.addEventListener('keydown', (event) => {
-    if (event.target instanceof HTMLInputElement) return;
-    const index = Number(event.key) - 1;
-    if (index >= 0 && index < 4 && state.numbers[index] !== undefined) {
-      insertText(String(state.numbers[index]));
-    }
+  document.querySelector<HTMLButtonElement>('#daily-round')?.addEventListener('click', () => {
+    state.streak = 0;
+    newRound(true);
+    setMessage('每日固定一题（UTC+8），不计练习连对和最快纪录。', 'info');
   });
+  if (!keyboardBound) {
+    document.addEventListener('keydown', (event) => {
+      if (event.target instanceof HTMLInputElement) return;
+      const index = Number(event.key) - 1;
+      if (index >= 0 && index < 4 && state.numbers[index] !== undefined) {
+        insertText(String(state.numbers[index]));
+      }
+    });
+    keyboardBound = true;
+  }
 }
 
 function boot(): void {
@@ -309,6 +326,7 @@ function boot(): void {
     messageKind: 'info',
     hintUsed: false,
     roundSolved: false,
+    dailyDate: null,
   };
   render();
   startTimer();
