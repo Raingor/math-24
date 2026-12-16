@@ -23,6 +23,7 @@ import {
   trophyIcon,
 } from './icons';
 import './style.css';
+import { awardGamePoints, mountPointsPanel } from './points';
 
 const app = document.querySelector<HTMLDivElement>('#app')!;
 
@@ -44,6 +45,7 @@ interface GameState {
 let state: GameState;
 let keyboardBound = false;
 let nextRoundTimer: number | undefined;
+let pointsRunId = crypto.randomUUID();
 
 function loadSave(): SaveData {
   try {
@@ -78,6 +80,7 @@ function startTimer(): void {
 }
 
 function newRound(daily = false): void {
+  pointsRunId = crypto.randomUUID();
   window.clearTimeout(nextRoundTimer);
   const now = new Date();
   state.dailyDate = daily ? utc8Date(now) : null;
@@ -174,6 +177,7 @@ function render(): void {
     </main>
     <div class="live sr-only" id="live" aria-live="polite" aria-atomic="true"></div>`;
   bindEvents();
+  mountPointsPanel('math-24');
 }
 
 function insertText(text: string): void {
@@ -225,6 +229,7 @@ function verify(): void {
     return;
   }
   state.roundSolved = true;
+  awardGamePoints('math-24', pointsRunId);
   stopTimer();
   const counted = !state.hintUsed && state.dailyDate === null;
   if (counted) {
